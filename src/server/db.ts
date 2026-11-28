@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import type { ParsedRow } from "./csv";
 
 // Every event the app records, named once. The server writes them and `bun run stats` reads them,
 // so both import this list instead of typing the strings. Add your product's events here.
@@ -18,6 +19,23 @@ export function openDb(path: string): Database {
     type TEXT NOT NULL,
     at TEXT NOT NULL
   );`);
+  db.exec(`CREATE TABLE IF NOT EXISTS imports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_name TEXT NOT NULL,
+    at TEXT NOT NULL,
+    new_count INTEGER NOT NULL,
+    existing_count INTEGER NOT NULL
+  );`);
+  // identity is UNIQUE: the database, not the code, is what keeps a re-import from duplicating.
+  db.exec(`CREATE TABLE IF NOT EXISTS transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    date TEXT NOT NULL,
+    description TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    merchant_key TEXT NOT NULL,
+    identity TEXT NOT NULL UNIQUE,
+    import_id INTEGER NOT NULL REFERENCES imports(id)
+  );`);
   return db;
 }
 
@@ -33,4 +51,34 @@ export function countEvents(db: Database): Record<EventType, number> {
     if ((EVENT_TYPES as readonly string[]).includes(row.type)) counts[row.type as EventType] = row.n;
   }
   return counts;
+}
+
+export type ImportResult = { importId: number; fileName: string; added: number; alreadyPresent: number };
+
+/** Stores one uploaded file's rows in one database transaction, skipping identities already stored. */
+export function importTransactions(db: Database, fileName: string, rows: ParsedRow[], at = new Date()): ImportResult {
+  return db.transaction((): ImportResult => {
+    const importId = Number(
+      db.query("INSERT INTO imports (file_name, at, new_count, existing_count) VALUES (?, ?, 0, 0)").run(fileName, at.toISOString())
+        .lastInsertRowid,
+    );
+    const insert = db.query(
+      `INSERT OR IGNORE INTO transactions (date, description, amount_cents, merchant_key, identity, import_id)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    );
+    let added = 0;
+    for (const r of rows) added += insert.run(r.date, r.description, r.amountCents, r.merchantKey, r.identity, importId).changes;
+    const alreadyPresent = rows.length - added;
+    db.query("UPDATE imports SET new_count = ?, existing_count = ? WHERE id = ?").run(added, alreadyPresent, importId);
+    return { importId, fileName, added, alreadyPresent };
+  })();
+}
+
+export type Transaction = { id: number; date: string; description: string; amountCents: number };
+
+/** Newest first; rows on the same date keep the order they were imported in. */
+export function listTransactions(db: Database): Transaction[] {
+  return db
+    .query("SELECT id, date, description, amount_cents AS amountCents FROM transactions ORDER BY date DESC, id ASC")
+    .all() as Transaction[];
 }
