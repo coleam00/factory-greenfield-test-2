@@ -1,6 +1,6 @@
 # Ledger Lens: a monthly money review in under 10 minutes, without a bank login
 
-> **Release:** first release Â· **Kind:** web app Â· **Owner:** coleam00
+> **Release:** first release · **Kind:** web app · **Owner:** coleam00
 
 ## Problem
 
