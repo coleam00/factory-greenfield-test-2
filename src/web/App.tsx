@@ -68,6 +68,9 @@ export function App() {
           {busy ? "Importing…" : "Import"}
         </button>
       </form>
+      <p style={{ fontSize: "0.875rem", color: "#555" }}>
+        Columns Date, Description, Amount. Dates as YYYY-MM-DD or MM/DD/YYYY; amounts like -5.00, negative for money out.
+      </p>
       {message && <p role="status">{message}</p>}
       {error && (
         <p role="alert" style={{ color: "#b00020" }}>

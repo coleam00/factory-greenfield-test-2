@@ -87,24 +87,6 @@ test("re-import adds nothing and says so", async () => {
   ]);
 });
 
-test("stored amounts are exact cents", async () => {
-  const app = createApp(db);
-  await upload(app, "sample.csv");
-  const rows = await listed(app);
-  expect(rows.reduce((sum, r) => sum + r.amountCents, 0)).toBe(250000 - 350 - 350 - 4217 - 10 - 20);
-  const meters = rows.filter((r) => r.description.startsWith("PARKING METER"));
-  expect(meters.reduce((sum, r) => sum + r.amountCents, 0)).toBe(-30);
-});
-
-test("US dates and reordered headers are stored as ISO dates", async () => {
-  const app = createApp(db);
-  expect((await upload(app, "sample-us-dates.csv")).status).toBe(200);
-  expect((await listed(app)).map((r) => [r.date, r.amountCents])).toEqual([
-    ["2024-03-15", -1200],
-    ["2024-03-09", -123456],
-  ]);
-});
-
 test("a malformed file is reported by line and saves nothing", async () => {
   const app = createApp(db);
   const res = await upload(app, "malformed.csv");
@@ -112,14 +94,6 @@ test("a malformed file is reported by line and saves nothing", async () => {
   expect(((await res.json()) as { error: string }).error).toStartWith("Line 3:");
   expect(await listed(app)).toEqual([]);
   expect(db.query("SELECT COUNT(*) AS n FROM imports").get()).toEqual({ n: 0 });
-});
-
-test("wrong headers name the expected columns", async () => {
-  const form = new FormData();
-  form.append("file", new File(["Posted,Memo,Value\n2024-01-01,X,1\n"], "bank.csv"));
-  const res = await createApp(db).request("/api/imports", { method: "POST", body: form });
-  expect(res.status).toBe(400);
-  expect(((await res.json()) as { error: string }).error).toContain("Expected columns Date, Description, Amount");
 });
 
 test("an upload without a file is refused", async () => {

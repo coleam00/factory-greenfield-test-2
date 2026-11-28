@@ -112,10 +112,11 @@ const COLUMNS = ["date", "description", "amount"] as const;
 /** A whole file to rows, or the first problem in it. Any problem means nothing from the file is used. */
 export function parseTransactions(text: string): { ok: true; rows: ParsedRow[] } | { ok: false; error: string } {
   const [header, ...records] = parseCsv(text);
-  const names = (header?.fields ?? []).map((h) => h.trim().toLowerCase());
+  if (!header) return { ok: false, error: "The file is empty" };
+  const names = header.fields.map((h) => h.trim().toLowerCase());
   const [di, si, ai] = COLUMNS.map((c) => names.indexOf(c));
   if (di === undefined || si === undefined || ai === undefined || di < 0 || si < 0 || ai < 0) {
-    return { ok: false, error: `Expected columns Date, Description, Amount; found: ${(header?.fields ?? []).join(", ")}` };
+    return { ok: false, error: `Expected columns Date, Description, Amount; found: ${header.fields.join(", ")}` };
   }
   if (records.length === 0) return { ok: false, error: "No transactions in file" };
 
@@ -129,10 +130,10 @@ export function parseTransactions(text: string): { ok: true; rows: ParsedRow[] }
     const description = (fields[si] ?? "").trim();
     const rawAmount = fields[ai] ?? "";
     const date = parseDate(rawDate);
-    if (date === null) return { ok: false, error: `Line ${line}: not a date ('${rawDate}')` };
+    if (date === null) return { ok: false, error: `Line ${line}: not a date ('${rawDate}'); use YYYY-MM-DD or MM/DD/YYYY` };
     if (description === "") return { ok: false, error: `Line ${line}: empty description` };
     const amountCents = parseAmountCents(rawAmount);
-    if (amountCents === null) return { ok: false, error: `Line ${line}: not an amount ('${rawAmount}')` };
+    if (amountCents === null) return { ok: false, error: `Line ${line}: not an amount ('${rawAmount}'); use a number like -5.00, negative for money out` };
 
     const key = [date, amountCents, normalizeDescription(description)].join("|");
     const occurrence = (seen.get(key) ?? 0) + 1;

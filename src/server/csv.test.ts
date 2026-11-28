@@ -11,11 +11,11 @@ test("csv: quoted commas and doubled quotes, CRLF, BOM, blank lines", () => {
 });
 
 test("amounts become exact integer cents", () => {
-  const a = parseAmountCents("0.10");
-  const b = parseAmountCents("0.20");
-  expect(a).toBe(10);
-  expect(b).toBe(20);
-  expect((a ?? 0) + (b ?? 0)).toBe(30);
+  // Amounts a float parse gets wrong: parseFloat("19.99") * 100 is 1998.9999999999998.
+  expect(parseAmountCents("19.99")).toBe(1999);
+  expect(parseAmountCents("0.29")).toBe(29);
+  expect(parseAmountCents("-4.35")).toBe(-435);
+  expect(parseAmountCents("0.10")).toBe(10);
   expect(parseAmountCents("-1,234.56")).toBe(-123456);
   expect(parseAmountCents("$12.34")).toBe(1234);
   expect(parseAmountCents(" +7.01 ")).toBe(701);
@@ -63,14 +63,15 @@ test("errors name the missing columns or the line", () => {
     ok: false,
     error: "Expected columns Date, Description, Amount; found: Posted, Memo, Value",
   });
+  expect(parseTransactions("")).toEqual({ ok: false, error: "The file is empty" });
   expect(parseTransactions("Date,Description,Amount\n")).toEqual({ ok: false, error: "No transactions in file" });
   const head = "Date,Description,Amount\n2024-01-01,OK,1\n2024-01-02,OK,2\n";
   const errorFor = (row: string) => {
     const r = parseTransactions(head + row + "\n");
     return r.ok ? "" : r.error;
   };
-  expect(errorFor("2024-01-03,BAD,1.234")).toBe("Line 4: not an amount ('1.234')");
-  expect(errorFor("2024-02-30,BAD,1")).toBe("Line 4: not a date ('2024-02-30')");
+  expect(errorFor("2024-01-03,BAD,1.234")).toBe("Line 4: not an amount ('1.234'); use a number like -5.00, negative for money out");
+  expect(errorFor("2024-02-30,BAD,1")).toBe("Line 4: not a date ('2024-02-30'); use YYYY-MM-DD or MM/DD/YYYY");
   expect(errorFor("2024-01-03, ,1")).toBe("Line 4: empty description");
   expect(errorFor("2024-01-03,BAD")).toStartWith("Line 4: expected 3 fields, found 2");
 });
